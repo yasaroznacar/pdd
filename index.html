@@ -184,7 +184,7 @@ body.exammode main{max-width:1100px}
 <body>
 <header><div class="bar">
   <div class="top"><h1>ПДД dersleri</h1><span class="topr"><span class="sync" id="sync">Bu cihazda</span><button class="ybtn" id="ybtn" type="button" aria-expanded="false" aria-controls="ypan">Yedek</button></span></div>
-  <div class="ypan" id="ypan" hidden><p>İlerlemeni bir dosyaya kaydedip başka bir cihazda (ör. telefondaki uygulamada) yükleyebilirsin. Yükleme mevcut ilerlemeyle birleştirir, hiçbir şeyi silmez.</p><div class="yrow"><button class="btn" id="yout" type="button">Dosyaya kaydet</button><label class="btn">Dosyadan yükle<input type="file" id="yin" accept=".json,application/json" hidden></label></div><p class="ymsg" id="ymsg" role="status"></p></div>
+  <div class="ypan" id="ypan" hidden><p>İlerlemeni bir dosyaya kaydedip başka bir cihazda (ör. telefondaki uygulamada) yükleyebilirsin. Yükleme mevcut ilerlemeyle birleştirir, hiçbir şeyi silmez.</p><div class="yrow"><button class="btn" id="yout" type="button">Dosyaya kaydet</button><label class="btn">Dosyadan yükle<input type="file" id="yin" accept=".json,application/json" hidden></label></div><div class="yrow" style="margin-top:8px"><button class="btn danger" id="yreset" type="button">Tüm ilerlemeyi sıfırla</button></div><p class="ymsg" id="ymsg" role="status"></p></div>
   <nav class="tabs" id="tabs" aria-label="Bölümler"></nav>
   <div class="sub" id="sub"></div>
 </div></header>
@@ -220,12 +220,15 @@ try{if(!S.upd){const v2=JSON.parse(localStorage.getItem('pdd-lesson-v2')||'null'
 function saveLocal(){try{localStorage.setItem(LKEY,JSON.stringify(S))}catch(e){}}
 function touch(){S.upd=Date.now();S.rounds=S.rounds.slice(-200);S.exams=S.exams.slice(-200);S.rr=(S.rr||[]).slice(-200);saveLocal();scheduleSync()}
 function merge(a,b){
-  if(!b||b.v!==3)return a;const r=blank();r.upd=Math.max(a.upd||0,b.upd||0);r.zr=Math.max(a.zr||0,b.zr||0);r.e={};for(const src of [a,b])for(const k in src.e||{}){const x=src.e[k];if(!r.e[k]||(x.ts||0)>(r.e[k].ts||0))r.e[k]=x}
+  if(!b||b.v!==3)return a;const r=blank();r.upd=Math.max(a.upd||0,b.upd||0);r.zr=Math.max(a.zr||0,b.zr||0);r.rs=Math.max(a.rs||0,b.rs||0);r.e={};for(const src of [a,b])for(const k in src.e||{}){const x=src.e[k];if(!r.e[k]||(x.ts||0)>(r.e[k].ts||0))r.e[k]=x}
   for(const src of [a,b])for(const k in src.q||{}){const x=src.q[k];if(!r.q[k]||(x.ts||0)>(r.q[k].ts||0))r.q[k]=x}
   for(const f of ['tk','tp'])for(const src of [a,b])for(const k in src[f]||{}){const x=src[f][k];if(!r[f][k]||(x.ts||0)>(r[f][k].ts||0))r[f][k]=x}
   for(const f of ['rounds','exams','rr']){const m=new Map();for(const src of [a,b])for(const x of src[f]||[])m.set(x.ts+':'+(x.t||''),x);r[f]=[...m.values()].sort((p,q)=>p.ts-q.ts).slice(-200)}
-  return r;
+  return prune(r);
 }
+/* sıfırlama: rs zamanından önceki her kayıt atılır (eski kopyalar birleşince geri gelmesin) */
+function prune(x){const z=x.rs||0;if(!z)return x;for(const f of ['q','e','tk','tp'])for(const k in x[f]||{})if(((x[f][k]||{}).ts||0)<=z)delete x[f][k];for(const f of ['rounds','exams','rr'])x[f]=(x[f]||[]).filter(i=>(i.ts||0)>z);return x}
+function resetAll(){const z=Date.now();S=blank();S.rs=z;S.zr=z;touch();render()}
 /* ---------- sync to the person's account ---------- */
 let db=null,uid=null,synced=false,syncTimer=null,writing=false,dirty=false;
 function renderSync(){const el=$('#sync');el.textContent=synced?'Hesabına kaydediliyor':'Bu cihazda';el.classList.toggle('on',synced)}
@@ -249,6 +252,7 @@ async function flush(){
 $('#ybtn').onclick=()=>{const p=$('#ypan');p.hidden=!p.hidden;$('#ybtn').setAttribute('aria-expanded',String(!p.hidden));$('#ymsg').textContent=''};
 if(window.claude)$('#yout').hidden=true;/* claude.ai görüntüleyicisi indirmeye izin vermiyor */
 $('#yout').onclick=()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='pdd-ilerleme-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000);$('#ymsg').textContent='Dosya kaydedildi.'}catch(e){$('#ymsg').textContent='Kaydedilemedi.'}};
+$('#yreset').onclick=()=>{const b=$('#yreset');if(!b.dataset.arm){b.dataset.arm=1;b.textContent='Emin misin? Her şey silinir, sıfırlamak için tekrar dokun';return}delete b.dataset.arm;b.textContent='Tüm ilerlemeyi sıfırla';resetAll();$('#ymsg').textContent='Tüm ilerleme sıfırlandı.'};
 $('#yin').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text()),d=o&&o.v===3?o:(o&&o.data&&o.data.v===3?o.data:null);if(!d)throw 0;S=merge(S,d);touch();render();$('#ymsg').textContent='İlerleme yüklendi ve birleştirildi.'}catch(_){$('#ymsg').textContent='Bu dosya tanınmadı.'}e.target.value=''};
 
 /* ---------- derived ---------- */
