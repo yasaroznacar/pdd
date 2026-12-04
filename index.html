@@ -351,14 +351,18 @@ const PAT={18:[
 ]};
 function pat(q){return null}  // kalıplar kapalı (kullanıcı artık yalnız Rusça çalışıyor)
 function patList(p){return false&&PAT[p]?`<div class="pat"><b>Bu konudaki soru kalıpları</b><ul>${PAT[p].map(x=>`<li>${esc(x[1])}</li>`).join('')}</ul></div>`:''}
+// Cevaptan önce şıklar karışık (sınavdaki gibi); cevap sonrası asıl sıra (açıklamalar şık numarasına atıf yapıyor). data-k hep asıl numara.
+const PERM=new Map();
+function perm(q){let p=PERM.get(q.id);if(!p){p=q.a.map((_,i)=>i);for(let i=p.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[p[i],p[j]]=[p[j],p[i]]}PERM.set(q.id,p)}return p}
 function qHTML(q,chosen,reveal,label,ruOnly){
   const tr=!ruOnly&&reveal&&chosen!=null;let h=`<p class="qno">${esc(label)}</p>`;const pt=reveal?pat(q):null;
   if(pt)h+=`<p class="pat"><b>Kalıp:</b> ${esc(pt[1])}</p>`;
   if(q.warn)h+=`<p class="warn">Dikkat: veri setindeki bu görsel ${esc(q.warn)} ait, bu sorunun orijinal görseli değil. Cevap ve açıklama resmî soruya göre.</p>`;
   if(q.img)h+=`<figure><img src="${IMG[q.img]}" alt="${esc(ref(q))} görseli"></figure>`;
   h+=`<p class="qru" lang="ru">${mk(q.q,reveal&&q.hl&&q.hl.q)}</p>${tr&&q.tr?`<p class="qtr">${esc(q.tr)}</p>`:''}<ol class="answers">`;
-  q.a.forEach((txt,i)=>{let c='ans';if(chosen!=null){if(reveal){if(i+1===q.c)c+=' right';else if(i+1===chosen)c+=' wrong'}else if(i+1===chosen)c+=' picked'}
-    h+=`<li><button class="${c}" data-k="${i+1}" ${chosen!=null?'disabled':''}><span class="n">${i+1}</span><span class="txt"><span lang="ru">${mk(txt,reveal&&chosen!=null&&i+1===q.c&&q.hl&&q.hl.a)}</span>${tr&&q.atr?`<span class="atr">${esc(q.atr[i])}</span>`:''}</span></button></li>`});
+  const ord=chosen==null?perm(q):(PERM.delete(q.id),q.a.map((_,i)=>i));
+  ord.forEach((i,d)=>{const txt=q.a[i];let c='ans';if(chosen!=null){if(reveal){if(i+1===q.c)c+=' right';else if(i+1===chosen)c+=' wrong'}else if(i+1===chosen)c+=' picked'}
+    h+=`<li><button class="${c}" data-k="${i+1}" ${chosen!=null?'disabled':''}><span class="n">${d+1}</span><span class="txt"><span lang="ru">${mk(txt,reveal&&chosen!=null&&i+1===q.c&&q.hl&&q.hl.a)}</span>${tr&&q.atr?`<span class="atr">${esc(q.atr[i])}</span>`:''}</span></button></li>`});
   h+='</ol>';
   if(reveal&&chosen!=null){const ok=chosen===q.c;h+=`<p class="verdict ${ok?'ok':'bad'}">${ok?'Doğru':'Yanlış. Doğru cevap '+q.c}</p>`+(pt?`<p class="pat"><b>Kalıbın cevabı:</b> ${esc(pt[2])}</p>`:'')+explain(q)}
   return h;
@@ -777,7 +781,7 @@ document.addEventListener('keydown',e=>{
   if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
   const n=+e.key;
   if(document.body.classList.contains('exammode')){if(n>=1&&n<=5){const b=document.querySelector(`.xo[data-k="${n}"]:not([disabled])`);if(b)b.click()}else if(e.key==='Enter'){const b=$('#xok')||$('#xgo');if(b&&!b.disabled)b.click()}else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const c=[...document.querySelectorAll('.xc')],k=c.findIndex(x=>x.classList.contains('cur')),t=c[k+(e.key==='ArrowRight'?1:-1)];if(t)t.click()}return}
-  if(n>=1&&n<=5){const b=document.querySelector(`.ans[data-k="${n}"]:not([disabled])`);if(b)b.click();return}
+  if(n>=1&&n<=5){const b=document.querySelectorAll('.ans')[n-1];if(b&&!b.disabled)b.click();return}
   if(e.key==='ArrowRight'){const b=$('#next');if(b&&!b.disabled)b.click()}
   if(e.key==='ArrowLeft'){const b=$('#prev');if(b&&!b.disabled)b.click()}
 });
